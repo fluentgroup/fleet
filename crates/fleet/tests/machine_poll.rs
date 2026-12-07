@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use fleet::desired::remote::RemoteError;
 use fleet::engine::desired::{DesiredIo, SshTransportIdentity};
 use fleet::engine::{Engine, MemorySecrets};
-use fleet::machine::{MachineReport, MachineSource, MachineTarget, parse_inspection};
-use fleet::model::{MachineConnection, TailnetPeer, TailnetSnapshot};
+use fleet::machine::{AmpOrbStats, MachineReport, MachineSource, MachineTarget, parse_inspection};
+use fleet::model::{AmpOrbsView, MachineConnection, TailnetPeer, TailnetSnapshot};
 
 const INVENTORY: &str = r#"
 [organization]
@@ -42,7 +42,11 @@ impl MachineSource for FakeMachine {
         }
         parse_inspection(
             target,
-            "RFM\tos\tmacos\nRFM\tcpu\t42\nRFM\tmemory_total\t2000\nRFM\tmemory_available\t1000\nRFM_END\nRFM_RUNNERS\nRF1\tmini-01\t/Users/ci/gh-runners/test/runner-01\ttrue\tactive\t2.329.0\n",
+            concat!(
+                "RFM\tos\tmacos\nRFM\tcpu\t42\nRFM\tmemory_total\t2000\nRFM\tmemory_available\t1000\n",
+                "RFM\tamp_orbs\t[{\"id\":\"amp-example\",\"cpuUtilization\":1.25,\"memoryUsageBytes\":512}]\n",
+                "RFM_END\nRFM_RUNNERS\nRF1\tmini-01\t/Users/ci/gh-runners/test/runner-01\ttrue\tactive\t2.329.0\n",
+            ),
         )
     }
 }
@@ -115,8 +119,26 @@ async fn success_failure_and_recovery_preserve_last_success_until_replaced() {
     let machine = engine.view().machines.remove(0);
     assert_eq!(machine.id, "ts:nMini");
     assert!(matches!(machine.connection, MachineConnection::Connected { .. }));
+    let serialized = serde_json::to_value(&machine).unwrap();
+    assert_eq!(serialized["ampOrbs"]["kind"], "available");
+    assert_eq!(serialized["ampOrbs"]["orbs"][0]["cpuPercent"], 125.0);
+    assert!(serialized["ampOrbs"]["orbs"][0]["memoryLimitBytes"].is_null());
     let health = machine.health.unwrap();
     let diagnostics = machine.diagnostics.unwrap();
+    let orbs = vec![AmpOrbStats {
+        id: "amp-example".into(),
+        cpu_percent: Some(125.0),
+        memory_usage_bytes: Some(512),
+        memory_limit_bytes: None,
+    }];
+    assert_eq!(
+        machine.amp_orbs,
+        Some(AmpOrbsView::Available {
+            as_of: health.as_of,
+            stale: false,
+            orbs: orbs.clone(),
+        })
+    );
     assert_eq!(health.cpu_percent, Some(42.0));
     engine.poll_machines().await;
     let machine = engine.view().machines.remove(0);
@@ -126,6 +148,14 @@ async fn success_failure_and_recovery_preserve_last_success_until_replaced() {
             checked_at: health.as_of,
             reason: "SSH permission denied.".into()
         }
+    );
+    assert_eq!(
+        machine.amp_orbs,
+        Some(AmpOrbsView::Available {
+            as_of: health.as_of,
+            stale: true,
+            orbs,
+        })
     );
     assert_eq!(
         machine.health.unwrap(),
@@ -141,6 +171,10 @@ async fn success_failure_and_recovery_preserve_last_success_until_replaced() {
     engine.poll_machines().await;
     let machine = engine.view().machines.remove(0);
     assert!(matches!(machine.connection, MachineConnection::Connected { .. }));
+    assert!(matches!(
+        machine.amp_orbs,
+        Some(AmpOrbsView::Available { stale: false, .. })
+    ));
     assert!(!machine.health.unwrap().stale);
     assert!(!machine.diagnostics.unwrap().stale);
     assert_eq!(*fake.calls.lock().unwrap(), ["mini-alias", "mini-alias", "mini-alias"]);

@@ -36,6 +36,9 @@ export const commands = {
   getConfig: (): Promise<AppConfig> =>
     isTauri ? invoke("get_config") : Promise.resolve({ orgs: [], ignoredPeers: [], machinePreferences: {}, demoMode: true, localApi: false, desktopNotifications: false, inventoryPath: null }),
   refreshNow: () => invoke<void>("refresh_now"),
+  relayRunnerConnected: () => isTauri ? invoke<boolean>("relayrunner_connected") : Promise.resolve(false),
+  connectRelayRunner: () => invoke<void>("connect_relayrunner"),
+  disconnectRelayRunner: () => invoke<void>("disconnect_relayrunner"),
   addOrg: (login: string, auth: OrgAuth, token: string | null, repoScope: RepoScope) =>
     invoke<void>("add_org", { login, auth, token, repoScope }),
   getGhStatus: (): Promise<GhStatus> =>

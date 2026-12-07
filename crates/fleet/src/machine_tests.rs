@@ -32,6 +32,7 @@ fn parses_health_and_exact_runner_facts() {
             memory_available_bytes: Some(8_000_000_000),
             uptime_secs: Some(86400),
             boot_id: None,
+            amp_orbs: None,
             disks: vec![DiskStats {
                 mount_point: "/".into(),
                 total_bytes: 500_000_000_000,
@@ -52,6 +53,103 @@ fn parses_health_and_exact_runner_facts() {
             diagnostics: BTreeMap::new(),
         }
     );
+}
+
+#[test]
+fn parses_running_amp_orbs_from_apple_container_stats() {
+    let stats = r#"[
+        {"id":"amp-tools-example","memoryUsageBytes":0,"memoryLimitBytes":2147483648,"cpuUsageUsec":900000},
+        {"id":"relay-job-example","memoryUsageBytes":4000,"cpuUtilization":1.0},
+        {"id":"amp-orb-example","memoryUsageBytes":2617344,"memoryLimitBytes":1073741824,"cpuUtilization":2.5}
+    ]"#;
+    let output = format!("RFM\tamp_orbs\t{}\n{MAC_HEALTH}{MAC_RUNNERS}", stats.replace('\n', " "));
+    let report = parse_inspection(&host("mac-mini-02"), &output).unwrap();
+    assert_eq!(
+        report.amp_orbs,
+        Some(AmpOrbsReport::Available(vec![
+            AmpOrbStats {
+                id: "amp-orb-example".into(),
+                cpu_percent: Some(250.0),
+                memory_usage_bytes: Some(2_617_344),
+                memory_limit_bytes: Some(1_073_741_824),
+            },
+            AmpOrbStats {
+                id: "amp-tools-example".into(),
+                cpu_percent: None,
+                memory_usage_bytes: Some(0),
+                memory_limit_bytes: Some(2_147_483_648),
+            },
+        ]))
+    );
+}
+
+#[test]
+fn distinguishes_empty_unsupported_failed_and_malformed_amp_samples() {
+    for (sample, expected) in [
+        ("[]", AmpOrbsReport::Available(vec![])),
+        (r#"[{"id":"other-container"}]"#, AmpOrbsReport::Available(vec![])),
+        ("unsupported", AmpOrbsReport::Unsupported),
+        (
+            "failed",
+            AmpOrbsReport::Error {
+                detail: "Apple Container could not read running container statistics.".into(),
+            },
+        ),
+        (
+            "",
+            AmpOrbsReport::Error {
+                detail: "Apple Container returned unreadable container statistics.".into(),
+            },
+        ),
+        (
+            "[{broken",
+            AmpOrbsReport::Error {
+                detail: "Apple Container returned unreadable container statistics.".into(),
+            },
+        ),
+    ] {
+        let output = format!("RFM\tamp_orbs\t{sample}\n{MAC_HEALTH}{MAC_RUNNERS}");
+        let report = parse_inspection(&host("mac-mini-02"), &output).unwrap();
+        assert_eq!(report.amp_orbs, Some(expected));
+        assert_eq!(report.cpu_percent, Some(23.5));
+        assert!(report.runners["mini-02"].configured);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn macos_collection_uses_the_isolated_container_from_path_and_reports_failure() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    for (name, contents) in [
+        ("uname", "#!/bin/sh\nprintf 'Darwin\\n'\n"),
+        (
+            "container",
+            "#!/bin/sh\n[ -z \"$TEST_CONTAINER_FAIL\" ] || exit 1\nprintf '[{\"id\":\"amp-path-example\",\"cpuUtilization\":1.5}]\\n'\n",
+        ),
+    ] {
+        let path = dir.path().join(name);
+        std::fs::write(&path, contents).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    for (failure, expected) in [("", "[{\"id\":\"amp-path-example\""), ("1", "failed")] {
+        let output = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(include_str!("../scripts/machine-health.sh"))
+            .env("PATH", format!("{}:/usr/bin:/bin", dir.path().display()))
+            .env("TEST_CONTAINER_FAIL", failure)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let output = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            output
+                .lines()
+                .any(|line| line.starts_with("RFM\tamp_orbs\t") && line.contains(expected)),
+            "unexpected health output: {output}"
+        );
+    }
 }
 
 #[test]
@@ -98,6 +196,7 @@ fn windows_crlf_json_and_unicode_are_preserved() {
     let output = "RFM\tos\twindows\r\nRFM\tos_version\tWindows 11 Pro\r\nRFM\tcpu\t12\r\nRFM\tmemory_total\t32000000000\r\nRFM\tmemory_available\t16000000000\r\nRFM\tdisk\tC:\\\t512000000000\t140000000000\r\nRFM_END\r\nRFM_RUNNERS\r\n[{\"name\":\"win-builder\",\"path\":\"C:\\\\runners\\\\équipe\",\"configured\":true,\"service\":\"running\",\"version\":\"2.329.0\"}]\r\n";
     let report = parse_inspection(&host("win-builder"), output).unwrap();
     assert_eq!(report.os, OsFamily::Windows);
+    assert_eq!(report.amp_orbs, Some(AmpOrbsReport::Unsupported));
     assert_eq!(report.runners["win-builder"].path, "C:\\runners\\équipe");
     assert_eq!(report.disks[0].mount_point, "C:\\");
 }

@@ -12,6 +12,15 @@ pub struct Keychain;
 const SERVICE: &str = "dev.runnerdashboard.github-token";
 
 #[cfg(target_os = "macos")]
+fn service(account: &str) -> &'static str {
+    if account.starts_with("relayrunner:") {
+        "dev.runnerdashboard.relayrunner"
+    } else {
+        SERVICE
+    }
+}
+
+#[cfg(target_os = "macos")]
 mod imp {
     use super::*;
     use security_framework::base::Error;
@@ -21,7 +30,7 @@ mod imp {
 
     impl SecretStore for Keychain {
         fn get(&self, account: &str) -> Result<Option<String>, String> {
-            match get_generic_password(SERVICE, account) {
+            match get_generic_password(service(account), account) {
                 Ok(bytes) => String::from_utf8(bytes)
                     .map(Some)
                     .map_err(|_| "Keychain item is not valid UTF-8".to_string()),
@@ -31,11 +40,11 @@ mod imp {
         }
 
         fn set(&self, account: &str, value: &str) -> Result<(), String> {
-            set_generic_password(SERVICE, account, value.as_bytes()).map_err(describe)
+            set_generic_password(service(account), account, value.as_bytes()).map_err(describe)
         }
 
         fn delete(&self, account: &str) -> Result<(), String> {
-            match delete_generic_password(SERVICE, account) {
+            match delete_generic_password(service(account), account) {
                 Ok(()) => Ok(()),
                 Err(e) if e.code() == ITEM_NOT_FOUND => Ok(()),
                 Err(e) => Err(describe(e)),

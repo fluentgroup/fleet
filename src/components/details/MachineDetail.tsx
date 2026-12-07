@@ -22,6 +22,7 @@ import { MachineChanges } from "./MachineChanges";
 import { MachineDiagnostics } from "./MachineDiagnostics";
 import { MachineFacts } from "./MachineFacts";
 import { MachineGlance } from "./MachineGlance";
+import { MachineWorkloads } from "./MachineWorkloads";
 import { MachinePreferencesForm } from "../MachinePreferencesForm";
 import { ActiveAlerts, EventTimeline, MonitoringError } from "./Monitoring";
 import { RunnerChecks } from "./RunnerChecks";
@@ -175,6 +176,7 @@ export function MachineDetail({
 
       {/* Resources 3-column card */}
       {m.health && <div className="mt-4"><ResourceCard h={m.health} /></div>}
+      <MachineWorkloads machine={m} />
 
       {op && requestTargetsMachine(op.request, m) && <OperationCard op={op} />}
       {d && <MachineChanges d={d} change={change} live={live && !busy} />}

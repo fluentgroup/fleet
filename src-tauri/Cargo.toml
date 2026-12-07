@@ -14,7 +14,13 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
+base64 = "0.22"
 fleet.workspace = true
+futures = "0.3"
+getrandom = "0.3"
+reqwest.workspace = true
+sha2 = "0.10"
 serde.workspace = true
 ts-rs.workspace = true
 serde_json.workspace = true

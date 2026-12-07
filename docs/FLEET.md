@@ -88,7 +88,26 @@ group every runner registers into. Each `[[hosts]]` entry is one machine:
 | `enabled` | `false` leaves the host out of checks and changes. Defaults to `true`. |
 | `dns` | Windows only: up to 4 DNS server addresses that apply sets on every physical adapter, for example `["1.1.1.1", "1.0.0.1"]`. IPv6 servers are compared only when listed. Omit to leave DNS alone. |
 | `network_watchdog` | Windows only: `true` installs a SYSTEM scheduled task that checks the internet every minute and, after five minutes without it, reconnects Wi-Fi to the same network (restarting the adapter on the third try, or on a wired adapter). It logs to `%ProgramData%\runner-fleet\network-watchdog.log`; the runner check `network:watchdog` shows the last event. `false` removes it. |
-| `runners` | At least one runner. |
+| `relayrunner_workspace` | Optional RelayRunner workspace ID. Set it together with `relayrunner_machine_id`. |
+| `relayrunner_machine_id` | Stable ID of the enrolled RelayRunner machine in that workspace. |
+| `runners` | The host's persistent GitHub runners. A host with a RelayRunner mapping may use `[]`. Other hosts require at least one entry. |
+
+On an enrolled machine, run `relayrunner whoami --json`. Use `.machine.id` for
+`relayrunner_machine_id` and select the matching ID from `.workspaces[]` for
+`relayrunner_workspace`. Put these values in the private `[[hosts]]` entry with
+the SSH target Fleet uses for the same machine. For a Mac that only runs ephemeral
+RelayRunner jobs, add the following fields to that entry.
+
+```toml
+relayrunner_workspace = "your-workspace-id"
+relayrunner_machine_id = "your-machine-id"
+runners = []
+```
+
+Connect the workspace under **Settings ▸ RelayRunner** on the monitoring Mac. The job
+list uses one read-only RelayRunner request per mapped workspace each poll. The Amp
+table comes from Apple Container statistics read over the host's ordinary SSH
+health check. Neither requires a second runner connection.
 
 A runner takes `name`, unique across the inventory, and `directory`, one path component below
 `root`. Optional keys: `labels` (added to the host's), `exclude_labels` (host labels this runner

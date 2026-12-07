@@ -198,6 +198,9 @@ pub struct Host {
     pub dns: Vec<String>,
     /// Windows: a SYSTEM task that reconnects the network after five minutes offline.
     pub network_watchdog: bool,
+    // Joins active jobs by a stable machine ID within the configured workspace.
+    pub relayrunner_machine_id: Option<String>,
+    pub relayrunner_workspace: Option<String>,
 }
 
 impl Host {

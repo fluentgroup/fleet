@@ -469,7 +469,9 @@
           "enabled": true,
           "sshTransport": "tailscale",
           "dns": [],
-          "networkWatchdog": false
+          "networkWatchdog": false,
+          "relayrunnerMachineId": null,
+          "relayrunnerWorkspace": null
         },
         "plan": [
           {
@@ -496,7 +498,9 @@
         "checkedAt": "2026-10-03T11:56:00Z",
         "checks": [],
         "checksAt": null
-      }
+      },
+      "ampOrbs": null,
+      "relayRunner": null
     },
     {
       "id": "ts:nMini",
@@ -831,7 +835,9 @@
           "enabled": true,
           "sshTransport": "openssh",
           "dns": [],
-          "networkWatchdog": false
+          "networkWatchdog": false,
+          "relayrunnerMachineId": null,
+          "relayrunnerWorkspace": null
         },
         "plan": [
           {
@@ -849,7 +855,27 @@
         "checkedAt": "2026-10-03T11:59:56Z",
         "checks": [],
         "checksAt": null
-      }
+      },
+      "ampOrbs": {
+        "kind": "available",
+        "asOf": "2026-10-03T11:59:56Z",
+        "stale": false,
+        "orbs": [
+          {
+            "id": "amp-demo-thread",
+            "cpuPercent": 126.4,
+            "memoryUsageBytes": 4800000000,
+            "memoryLimitBytes": 6000000000
+          },
+          {
+            "id": "amp-demo-thread-tools",
+            "cpuPercent": 2.1,
+            "memoryUsageBytes": 420000000,
+            "memoryLimitBytes": 1000000000
+          }
+        ]
+      },
+      "relayRunner": null
     },
     {
       "id": "ts:nNew",
@@ -975,7 +1001,9 @@
           "enabled": true,
           "sshTransport": "openssh",
           "dns": [],
-          "networkWatchdog": false
+          "networkWatchdog": false,
+          "relayrunnerMachineId": null,
+          "relayrunnerWorkspace": null
         },
         "plan": [
           {
@@ -993,7 +1021,9 @@
         "checkedAt": "2026-10-03T11:56:00Z",
         "checks": [],
         "checksAt": null
-      }
+      },
+      "ampOrbs": null,
+      "relayRunner": null
     },
     {
       "id": "ts:nStudio",
@@ -1487,7 +1517,9 @@
           "enabled": true,
           "sshTransport": "openssh",
           "dns": [],
-          "networkWatchdog": false
+          "networkWatchdog": false,
+          "relayrunnerMachineId": null,
+          "relayrunnerWorkspace": null
         },
         "plan": [
           {
@@ -1523,7 +1555,9 @@
         "checkedAt": "2026-10-03T11:59:54Z",
         "checks": [],
         "checksAt": null
-      }
+      },
+      "ampOrbs": null,
+      "relayRunner": null
     },
     {
       "id": "ts:nWin",
@@ -1847,7 +1881,9 @@
           "enabled": true,
           "sshTransport": "openssh",
           "dns": [],
-          "networkWatchdog": false
+          "networkWatchdog": false,
+          "relayrunnerMachineId": null,
+          "relayrunnerWorkspace": null
         },
         "plan": [
           {
@@ -1865,7 +1901,9 @@
         "checkedAt": "2026-10-03T11:56:00Z",
         "checks": [],
         "checksAt": null
-      }
+      },
+      "ampOrbs": null,
+      "relayRunner": null
     }
   ],
   "otherMachines": [
@@ -1912,7 +1950,9 @@
       },
       "runners": [],
       "warnings": [],
-      "desired": null
+      "desired": null,
+      "ampOrbs": null,
+      "relayRunner": null
     },
     {
       "id": "ts:nSpare",
@@ -1959,7 +1999,9 @@
       },
       "runners": [],
       "warnings": [],
-      "desired": null
+      "desired": null,
+      "ampOrbs": null,
+      "relayRunner": null
     }
   ],
   "unmatchedRunners": [

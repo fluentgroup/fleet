@@ -79,7 +79,22 @@ always uses demo data.
 
 Health and inventory runner paths are read over SSH every minute, with at most four sessions at
 a time. A failed or overdue check keeps the last successful values, marked stale; a metric that
-can't be collected shows as unknown. Busy/idle and job details come from GitHub.
+can't be collected shows as unknown. GitHub supplies activity for registered Actions runners.
+
+### Amp orbs and RelayRunner
+
+Open a machine to see its **Amp orbs** and **RelayRunner** together. On a Mac running
+Apple Container, each running `amp-*` container has its own row with CPU, memory in use
+and its configured memory limit. CPU is measured per core, so 200% means two fully used
+cores. The sample time tells you when Fleet last read the host.
+
+For RelayRunner, add the workspace and machine IDs to the host in your private inventory.
+Open **Settings ▸ RelayRunner ▸ Connect RelayRunner**, select the workspace and leave
+**Allow changes** off. Fleet keeps the grant in the macOS Keychain and reads the
+machine's running jobs from RelayRunner. Each named job links to its GitHub Actions job.
+If RelayRunner knows a slot is busy before it receives the job details, the count can
+appear first. An idle machine and an unavailable observation have distinct states.
+See the [inventory format](docs/FLEET.md#inventory-format) for the mapping.
 
 **Machine diagnostics** on each machine pane covers Tailscale, SSH and startup, power settings,
 SSH identity, disk capacity and runner services. It runs with the minute-by-minute check,
@@ -122,6 +137,7 @@ While the app runs, it serves a read-only JSON API on `http://127.0.0.1:47622`:
 curl -s localhost:47622/                       # capabilities, limits and semantics
 curl -s localhost:47622/v1/summary             # counts, organization and tailnet status
 curl -s 'localhost:47622/v1/machines?scope=all' # fleet and discovered machines
+curl -s 'localhost:47622/v1/machines/inv:mini' | jq '{ampOrbs, relayRunner}'
 curl -s 'localhost:47622/v1/runners?activity=busy'
 curl -s 'localhost:47622/v1/desired?machine=inv:studio'
 curl -s 'localhost:47622/v1/events?limit=100'   # retained machine history

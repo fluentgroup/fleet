@@ -60,6 +60,57 @@ fn environment_parameter_resolves_ssh_without_storing_secret() {
 }
 
 #[test]
+fn relayrunner_mapping_requires_a_workspace_and_is_unique() {
+    let mapped = base().replace(
+        "ssh = \"test-host\"",
+        "ssh = \"test-host\"\nrelayrunner_machine_id = \"machine-1\"\nrelayrunner_workspace = \"workspace-a\"",
+    );
+    let inventory = load(&mapped).unwrap();
+    let host = inventory.find_host("test").unwrap();
+    assert_eq!(host.relayrunner_machine_id.as_deref(), Some("machine-1"));
+    assert_eq!(host.relayrunner_workspace.as_deref(), Some("workspace-a"));
+
+    assert_eq!(
+        load_err(&base().replace(
+            "ssh = \"test-host\"",
+            "ssh = \"test-host\"\nrelayrunner_machine_id = \"machine-1\"",
+        )),
+        "relayrunner_machine_id and relayrunner_workspace must be set together"
+    );
+
+    let duplicate = mapped.replace(
+        "[[hosts]]",
+        "[[hosts]]\nid = \"second\"\nplatform = \"darwin-arm64\"\nssh = \"second\"\nroot = \"~/gh-runners/acme\"\nservice_mode = \"launchagent\"\nlabels = [\"fleet\", \"macos-build\"]\nrelayrunner_machine_id = \"machine-1\"\nrelayrunner_workspace = \"workspace-a\"\nrunners = [{ name = \"second-01\", directory = \"runner-01\" }]\n\n[[hosts]]",
+    );
+    assert_eq!(
+        load_err(&duplicate),
+        "duplicate RelayRunner machine id in workspace workspace-a: machine-1"
+    );
+}
+
+#[test]
+fn relayrunner_only_host_needs_no_placeholder_native_runner() {
+    let text = base()
+        .replace(
+            "ssh = \"test-host\"",
+            "ssh = \"test-host\"\nrelayrunner_machine_id = \"machine-1\"\nrelayrunner_workspace = \"workspace-a\"",
+        )
+        .replace(
+            "runners = [\n  { name = \"test-01\", directory = \"runner-01\" },\n]",
+            "runners = []",
+        );
+    let inventory = load(&text).unwrap();
+    let host = inventory.find_host("test").unwrap();
+    assert!(host.runners.is_empty());
+    assert!(host.desired_runners().next().is_none());
+    assert!(
+        super::super::plan::generate_plan(&inventory, &FleetSnapshot::default(), Some("test"), None)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn toml_errors_name_the_file_they_came_from() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("fleet.toml");

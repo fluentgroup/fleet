@@ -3200,11 +3200,17 @@ dependencies = [
 name = "runner-dashboard"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "base64 0.22.1",
  "chrono",
  "fleet",
+ "futures",
+ "getrandom 0.3.4",
+ "reqwest 0.12.28",
  "security-framework",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-notification",

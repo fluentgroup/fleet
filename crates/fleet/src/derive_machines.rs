@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::machine::{MachineReport, MachineTarget, OsFamily};
+use crate::machine::{AmpOrbsReport, MachineReport, MachineTarget, OsFamily};
 use crate::machine_diagnostics::{Surroundings, TailscaleVersion, tailscale_version};
 use chrono::{DateTime, Utc};
 
@@ -284,6 +284,24 @@ fn machine_view(slot: &Slot<'_>, ctx: &DeriveCtx<'_>, matched: &mut HashSet<Stri
         tailnet: slot.peer.cloned(),
         connection,
         health,
+        amp_orbs: report.and_then(|r| {
+            let as_of = r.at;
+            let stale = !fresh;
+            Some(match r.value.amp_orbs.as_ref()? {
+                AmpOrbsReport::Available(orbs) => AmpOrbsView::Available {
+                    as_of,
+                    stale,
+                    orbs: orbs.clone(),
+                },
+                AmpOrbsReport::Unsupported => AmpOrbsView::Unsupported { as_of, stale },
+                AmpOrbsReport::Error { detail } => AmpOrbsView::Error {
+                    as_of,
+                    stale,
+                    detail: detail.clone(),
+                },
+            })
+        }),
+        relay_runner: crate::relayrunner::view_for_inventory_host(slot.host, ctx.obs, ctx.now),
         diagnostics: report.map(|r| crate::machine_diagnostics::MachineDiagnostics {
             as_of: r.at,
             stale: !fresh,
