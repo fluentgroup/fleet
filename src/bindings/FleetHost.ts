@@ -20,4 +20,4 @@ dns: Array<string>,
 /**
  * Windows: a SYSTEM task that reconnects the network after five minutes offline.
  */
-networkWatchdog: boolean, };
+networkWatchdog: boolean, relayrunnerMachineId: string | null, relayrunnerWorkspace: string | null, };

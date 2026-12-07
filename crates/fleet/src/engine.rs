@@ -47,7 +47,10 @@ pub struct Engine {
     desired_changed: tokio::sync::watch::Sender<u64>,
     desired_io: desired::DesiredIo,
     machine_source: Arc<dyn crate::machine::MachineSource>,
+    relayrunner_tokens: Arc<dyn crate::relayrunner::RelayRunnerTokenSource>,
+    relayrunner_source: Arc<dyn crate::relayrunner::RelayRunnerSource>,
     machine_poll: tokio::sync::Mutex<()>,
+    relayrunner_poll: tokio::sync::Mutex<()>,
     desired_refresh_gate: tokio::sync::Mutex<()>,
     doctor_gate: tokio::sync::Mutex<()>,
     monitoring: Mutex<crate::monitoring::MonitorStore>,
@@ -70,6 +73,8 @@ mod machines;
 mod monitoring;
 #[path = "engine_orgs.rs"]
 mod orgs;
+#[path = "engine_relayrunner.rs"]
+mod relayrunner;
 #[path = "engine_secrets.rs"]
 mod secrets;
 pub use secrets::{MemorySecrets, SecretStore};
@@ -84,6 +89,7 @@ impl Engine {
             Err(e) => return Err(EngineError::Storage(e.to_string())),
         };
         let monitoring = crate::monitoring::MonitorStore::load(config_path.with_file_name("monitoring.json"));
+        let relayrunner_tokens = Arc::new(crate::relayrunner::StoredRelayRunnerTokens::new(secrets.clone()));
         Ok(Self {
             state: Arc::new(EngineState {
                 org_accounts: Arc::default(),
@@ -99,7 +105,10 @@ impl Engine {
             desired_changed: tokio::sync::watch::channel(0).0,
             desired_io: desired::DesiredIo::default(),
             machine_source: Arc::new(crate::machine::remote_client()),
+            relayrunner_tokens,
+            relayrunner_source: Arc::new(crate::relayrunner::RelayRunnerClient::new(crate::relayrunner::API_BASE)),
             machine_poll: tokio::sync::Mutex::new(()),
+            relayrunner_poll: tokio::sync::Mutex::new(()),
             desired_refresh_gate: tokio::sync::Mutex::new(()),
             doctor_gate: tokio::sync::Mutex::new(()),
             monitoring: Mutex::new(monitoring),

@@ -92,6 +92,14 @@ fn strings(data: &toml::Table, key: &str) -> Result<Vec<String>> {
     }
 }
 
+fn optional_string(data: &toml::Table, key: &str) -> Result<Option<String>> {
+    match data.get(key) {
+        None => Ok(None),
+        Some(Value::String(value)) if !value.trim().is_empty() => Ok(Some(value.trim().to_string())),
+        Some(_) => err(format!("{key} must be a non-empty string")),
+    }
+}
+
 fn resolve_ssh(value: &str, environ: &HashMap<String, String>) -> (Option<String>, String) {
     let setting = value.trim().to_string();
     if let Some(name) = env_reference(&setting) {
@@ -172,6 +180,11 @@ fn parse_host(raw: &Value, environ: &HashMap<String, String>) -> Result<Host> {
         false,
         "network_watchdog must be true or false",
     )?;
+    let relayrunner_machine_id = optional_string(data, "relayrunner_machine_id")?;
+    let relayrunner_workspace = optional_string(data, "relayrunner_workspace")?;
+    if relayrunner_machine_id.is_some() != relayrunner_workspace.is_some() {
+        return err("relayrunner_machine_id and relayrunner_workspace must be set together");
+    }
     let dns = strings(data, "dns")?;
     let id = required_string(data, "id")?;
     let platform = required_string(data, "platform")?;
@@ -201,6 +214,8 @@ fn parse_host(raw: &Value, environ: &HashMap<String, String>) -> Result<Host> {
         ssh_transport,
         dns,
         network_watchdog,
+        relayrunner_machine_id,
+        relayrunner_workspace,
     })
 }
 
@@ -228,6 +243,8 @@ struct Declared<'a> {
     names: HashSet<&'a str>,
     /// Inventory and legacy runner directories, normalized, per host.
     paths: HashSet<(&'a str, String)>,
+    /// RelayRunner identities are unique within a workspace.
+    relayrunner_machines: HashSet<(&'a str, &'a str)>,
 }
 
 fn validate_inventory(inventory: &Inventory) -> Result<()> {
@@ -257,6 +274,15 @@ fn validate_host<'a>(host: &'a Host, declared: &mut Declared<'a>) -> Result<()> 
     validate_name(&host.id, "host id")?;
     if !declared.host_ids.insert(&host.id) {
         return err(format!("duplicate host id: {}", host.id));
+    }
+    if let (Some(workspace), Some(machine_id)) = (
+        host.relayrunner_workspace.as_deref(),
+        host.relayrunner_machine_id.as_deref(),
+    ) && !declared.relayrunner_machines.insert((workspace, machine_id))
+    {
+        return err(format!(
+            "duplicate RelayRunner machine id in workspace {workspace}: {machine_id}"
+        ));
     }
     if !host.platform.service_modes().contains(&host.service_mode) {
         return Err(service_mode_error(&host.id, host.platform));
@@ -292,7 +318,7 @@ fn validate_host<'a>(host: &'a Host, declared: &mut Declared<'a>) -> Result<()> 
             repr(server)
         ));
     }
-    if host.runners.is_empty() {
+    if host.runners.is_empty() && host.relayrunner_machine_id.is_none() {
         return err(format!("{}: define at least one runner", host.id));
     }
     for label in &host.labels {

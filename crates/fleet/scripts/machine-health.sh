@@ -16,6 +16,24 @@ case "$(uname -s)" in
     boot="$(sysctl -n kern.boottime 2>/dev/null | awk '{gsub(/,/,"",$4); print $4}')"
     metric uptime "$(awk -v now="$(date +%s)" -v boot="$boot" 'BEGIN {if(boot ~ /^[0-9]+$/ && now>=boot) printf "%.0f",now-boot}')"
     metric cpu "$(top -l 2 -s 1 -n 0 2>/dev/null | awk '/^CPU usage:/ { idle=$7; sub(/%/,"",idle); found=1 } END {if(found) printf "%.2f",100-idle}')"
+    container_bin="$(command -v container 2>/dev/null)"
+    case "$container_bin" in
+      /*) [ -x "$container_bin" ] || container_bin= ;;
+      *) container_bin= ;;
+    esac
+    if [ -z "$container_bin" ] && [ -x /usr/local/bin/container ]; then
+      container_bin=/usr/local/bin/container
+    elif [ -z "$container_bin" ] && [ -x /opt/homebrew/bin/container ]; then
+      container_bin=/opt/homebrew/bin/container
+    fi
+    if [ -z "$container_bin" ]; then
+      metric amp_orbs unsupported
+    elif amp_stats="$("$container_bin" stats --no-stream --format json 2>/dev/null)"; then
+      # JSON whitespace can be folded into one health protocol row.
+      metric amp_orbs "$(printf '%s' "$amp_stats" | tr '\r\n' '  ')"
+    else
+      metric amp_orbs failed
+    fi
     ;;
   Linux)
     metric os linux

@@ -109,6 +109,9 @@ pub fn start(app: AppHandle, engine: Arc<Engine>) {
     spawn_loop(&app, &engine, refresh, Duration::from_secs(20), |e| async move {
         e.poll_github_runners().await
     });
+    spawn_loop(&app, &engine, refresh, Duration::from_secs(20), |e| async move {
+        e.poll_relayrunner().await
+    });
     spawn_loop(&app, &engine, refresh, Duration::from_secs(45), |e| async move {
         e.poll_github_jobs().await
     });

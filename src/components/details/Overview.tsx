@@ -18,6 +18,7 @@ import { Icon } from "../icons";
 import { OperationCard } from "./changes";
 import { RunnerLine } from "./shared";
 import { machineRowStatus, MachineTable } from "./MachineTable";
+import { MachineWorkloads } from "./MachineWorkloads";
 import { MonitoringError } from "./Monitoring";
 import { RunnerChecks } from "./RunnerChecks";
 import { Unlinked } from "./Unlinked";
@@ -41,6 +42,12 @@ export function Overview({ view }: { view: FleetView }) {
   const working = runners.filter((r) => r.activity.kind === "busy");
   const counts = activityCounts(runners);
   const onlineRunners = counts.busy + counts.idle;
+  const workloadMachines = machines.filter((machine) =>
+    machine.relayRunner != null
+      || (machine.ampOrbs?.kind === "available" && !machine.ampOrbs.stale && machine.ampOrbs.orbs.length > 0),
+  );
+  const hasWorkloadMonitoring = workloadMachines.length > 0;
+  const showGitHubOverview = !hasWorkloadMonitoring || view.orgs.length > 0 || runners.length > 0;
 
   const statuses = useMemo(
     () => new Map(machines.map((m) => [m.id, machineRowStatus(m, now)])),
@@ -104,9 +111,9 @@ export function Overview({ view }: { view: FleetView }) {
         {view.plan.operation && <OperationCard op={view.plan.operation} />}
 
         {/* Compact inline stats strip */}
-        <Card className="mt-3.5 flex flex-wrap items-center divide-x divide-line px-1 py-1.5">
+        {showGitHubOverview && <Card className="mt-3.5 flex flex-wrap items-center divide-x divide-line px-1 py-1.5">
           <div className="flex items-center gap-2 px-3 py-0.5">
-            <span className="text-[11.5px] text-ink-2">Runners online</span>
+            <span className="text-[11.5px] text-ink-2">{hasWorkloadMonitoring ? "GitHub runners online" : "Runners online"}</span>
             <span className="text-[14px] font-semibold tabular">
               {onlineRunners}<span className="ml-0.5 text-[11.5px] font-medium text-ink-3">/ {s.runners}</span>
             </span>
@@ -115,22 +122,26 @@ export function Overview({ view }: { view: FleetView }) {
               <span className="h-full bg-muted/50" style={{ width: `${100 - onlinePct}%` }} />
             </span>
           </div>
-          <StatItem label="Working" value={s.runnersBusy} />
-          <StatItem label="Idle" value={counts.idle} />
-          <StatItem label="Queued jobs" value={view.queue.jobs.length} />
+          <StatItem label={hasWorkloadMonitoring ? "GitHub working" : "Working"} value={s.runnersBusy} />
+          <StatItem label={hasWorkloadMonitoring ? "GitHub idle" : "Idle"} value={counts.idle} />
+          <StatItem label={hasWorkloadMonitoring ? "GitHub queued" : "Queued jobs"} value={view.queue.jobs.length} />
           <StatItem label="Alerts" value={view.monitoring.alerts.length} tone={view.monitoring.alerts.length > 0 ? "bad" : undefined} />
           <StatItem label="Warnings" value={warnings.length} />
-        </Card>
+        </Card>}
 
         <MonitoringError view={view} />
 
+        {hasWorkloadMonitoring && (
+          <OverviewWorkloads machines={workloadMachines} onSelect={(id) => select({ kind: "machine", id })} />
+        )}
+
         {/* Jobs section */}
-        <section className="mt-4 min-w-0">
+        {showGitHubOverview && <section className="mt-4 min-w-0">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <h2 className="text-[13px] font-semibold text-ink">Jobs</h2>
+            <h2 className="text-[13px] font-semibold text-ink">{hasWorkloadMonitoring ? "GitHub jobs" : "Jobs"}</h2>
             <span className="text-[11.5px] text-ink-3 tabular">{working.length} running · {view.queue.jobs.length} queued</span>
             <span className="ml-auto text-[11.5px] text-ink-2">
-              {view.queue.complete ? "Across scanned repos" : "Partial job scan"}
+              {view.queue.complete ? (hasWorkloadMonitoring ? "Across scanned GitHub repositories" : "Across scanned repos") : "Partial job scan"}
             </span>
           </div>
           <Card className="grid grid-cols-1 divide-y divide-line overflow-hidden md:grid-cols-2 md:divide-x md:divide-y-0">
@@ -141,8 +152,12 @@ export function Overview({ view }: { view: FleetView }) {
                     <Icon name="play" size={13} />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium text-ink">No jobs running</div>
-                    <div className="text-[11.5px] text-ink-3">All {counts.idle} idle {counts.idle === 1 ? "runner is" : "runners are"} ready for work</div>
+                    <div className="text-[12.5px] font-medium text-ink">
+                      {hasWorkloadMonitoring ? "No registered GitHub jobs running" : "No jobs running"}
+                    </div>
+                    <div className="text-[11.5px] text-ink-3">
+                      All {counts.idle} idle {hasWorkloadMonitoring ? "registered " : ""}{counts.idle === 1 ? "runner is" : "runners are"} ready for work
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -165,14 +180,14 @@ export function Overview({ view }: { view: FleetView }) {
                 </div>
                 <div className="truncate text-[11.5px] text-ink-3">
                   {view.queue.jobs.length === 0
-                    ? "Self-hosted queue across scanned repositories"
+                    ? hasWorkloadMonitoring ? "Self-hosted GitHub queue across scanned repositories" : "Self-hosted queue across scanned repositories"
                     : view.queue.jobs.slice(0, 2).map((j) => j.job.name).join(" · ")}
                 </div>
               </div>
               <span className="shrink-0 text-ink-3"><Icon name="chevron" size={12} /></span>
             </button>
           </Card>
-        </section>
+        </section>}
 
         {/* Machines toolbar + table */}
         <section className="mt-4 min-w-0">
@@ -232,6 +247,34 @@ export function Overview({ view }: { view: FleetView }) {
         now={now}
       />
     </div>
+  );
+}
+
+export function OverviewWorkloads({
+  machines,
+  onSelect,
+}: {
+  machines: FleetView["machines"];
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <section className="mt-4 min-w-0" aria-labelledby="overview-workloads-heading">
+      <h2 id="overview-workloads-heading" className="mb-2.5 text-[14px] font-semibold text-ink">Workloads</h2>
+      <div className="space-y-3">
+        {machines.map((machine) => (
+          <div key={machine.id}>
+            <button
+              type="button"
+              onClick={() => onSelect(machine.id)}
+              className="mb-1.5 text-left text-[12.5px] font-medium text-ink-2 hover:text-ink hover:underline"
+            >
+              {machine.displayName}
+            </button>
+            <MachineWorkloads machine={machine} showHeading={false} />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

@@ -4,7 +4,7 @@
 //! is marked `DataSource::Demo` and the UI labels it as demo data.
 
 use crate::desired::model::LocalRunner;
-use crate::machine::{DiskStats, MachineReport, MachineTarget, OsFamily};
+use crate::machine::{AmpOrbStats, AmpOrbsReport, DiskStats, MachineReport, MachineTarget, OsFamily};
 use chrono::{DateTime, Duration, Utc};
 
 use crate::model::*;
@@ -219,7 +219,7 @@ pub fn dataset(now: DateTime<Utc>) -> (AppConfig, Observations) {
             inventory_machine_key(id),
             MachineObservation {
                 target: MachineTarget::Inventory(host.clone()),
-                report: Some(Timed::new(ago(age), report(os, cpu, memory, disk, runners))),
+                report: Some(Timed::new(ago(age), report(id, os, cpu, memory, disk, runners))),
                 last_error: error.map(|message| Timed::new(ago(5), message.into())),
             },
         );
@@ -315,6 +315,7 @@ fn job(
 }
 
 fn report(
+    id: &str,
     os: OsFamily,
     cpu: f32,
     mem_gb: (u64, u64),
@@ -337,6 +338,22 @@ fn report(
         load_average: Some([f64::from(cpu) / 10.0, f64::from(cpu) / 12.0, f64::from(cpu) / 14.0]),
         memory_total_bytes: Some(mem_gb.0 * GB),
         memory_available_bytes: Some(mem_gb.1 * GB),
+        amp_orbs: (id == "mac-mini-02").then(|| {
+            AmpOrbsReport::Available(vec![
+                AmpOrbStats {
+                    id: "amp-demo-thread".into(),
+                    cpu_percent: Some(126.4),
+                    memory_usage_bytes: Some(4_800_000_000),
+                    memory_limit_bytes: Some(6_000_000_000),
+                },
+                AmpOrbStats {
+                    id: "amp-demo-thread-tools".into(),
+                    cpu_percent: Some(2.1),
+                    memory_usage_bytes: Some(420_000_000),
+                    memory_limit_bytes: Some(1_000_000_000),
+                },
+            ])
+        }),
         disks: vec![DiskStats {
             mount_point: if os == OsFamily::Windows {
                 "C:\\".into()

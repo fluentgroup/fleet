@@ -8,7 +8,7 @@ pub(crate) mod monitoring;
 
 use std::collections::BTreeMap;
 
-use crate::machine::{DiskStats, MachineReport, OsFamily};
+use crate::machine::{AmpOrbStats, DiskStats, MachineReport, OsFamily};
 use crate::runner_version::{RunnerRelease, RunnerUpdate};
 pub use crate::tailnet::{TailnetPeer, TailnetSnapshot};
 use chrono::{DateTime, Utc};
@@ -141,10 +141,39 @@ pub struct Observations {
     pub github: BTreeMap<String, OrgObservation>,
     /// Keyed by `inv:<host id>` or `ts:<node id>`.
     pub machines: BTreeMap<String, MachineObservation>,
+    /// Latest RelayRunner result per configured workspace.
+    pub relayrunner: BTreeMap<String, RelayRunnerObservation>,
     /// Recent `actions/runner` releases.
     pub runner_releases: Option<Timed<Vec<RunnerRelease>>>,
     /// The last attempt to read them, successful or not.
     pub runner_releases_checked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct RelayRunnerObservation {
+    /// A successful current listing. Cleared when collection fails.
+    pub machines: Option<Timed<Vec<RelayRunnerMachine>>>,
+    pub error: Option<Timed<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RelayRunnerMachine {
+    /// Stable RelayRunner inventory id, never the ephemeral display name.
+    pub id: String,
+    pub online: bool,
+    pub running: u32,
+    pub jobs: Vec<RelayRunnerJob>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RelayRunnerJob {
+    pub id: String,
+    pub repository: Option<String>,
+    pub workflow: Option<String>,
+    pub name: Option<String>,
+    pub status: String,
+    pub started_at: Option<DateTime<Utc>>,
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -292,6 +321,46 @@ pub struct MachineView {
     pub warnings: Vec<String>,
     /// What the inventory declares for this machine, if it's a fleet host.
     pub desired: Option<crate::fleet_plan::MachineDesired>,
+    pub amp_orbs: Option<AmpOrbsView>,
+    pub relay_runner: Option<RelayRunnerView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum RelayRunnerView {
+    Pending {
+        workspace: String,
+    },
+    Idle {
+        workspace: String,
+        as_of: DateTime<Utc>,
+    },
+    Active {
+        workspace: String,
+        as_of: DateTime<Utc>,
+        // Provider-reported active slots can exceed the visible job rows.
+        running: u32,
+        jobs: Vec<RelayRunnerJobView>,
+    },
+    Unavailable {
+        workspace: String,
+        as_of: Option<DateTime<Utc>>,
+        detail: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct RelayRunnerJobView {
+    pub id: String,
+    pub repository: Option<String>,
+    pub workflow: Option<String>,
+    pub name: Option<String>,
+    pub status: String,
+    pub started_at: Option<DateTime<Utc>>,
+    pub url: Option<String>,
 }
 
 impl MachineView {
@@ -347,6 +416,27 @@ pub struct HealthView {
     pub uptime_secs: Option<u64>,
     /// Native boot-session identity; changing uptime alone does not prove a reboot.
     pub boot_id: Option<String>,
+}
+
+/// Running Amp Orb statistics, timestamped by the surrounding SSH inspection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum AmpOrbsView {
+    /// Apple Container returned statistics for its running containers.
+    Available {
+        as_of: DateTime<Utc>,
+        stale: bool,
+        orbs: Vec<AmpOrbStats>,
+    },
+    /// The machine has no supported Apple Container executable.
+    Unsupported { as_of: DateTime<Utc>, stale: bool },
+    /// The Apple Container statistics probe failed.
+    Error {
+        as_of: DateTime<Utc>,
+        stale: bool,
+        detail: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]

@@ -2,6 +2,7 @@ import { useConfig, useFleet } from "../hooks";
 import { GeneralSettings } from "./GeneralSettings";
 import { GitHubSettings } from "./GitHubSettings";
 import { MachinePreferences } from "./MachinePreferences";
+import { RelayRunnerSettings } from "./RelayRunnerSettings";
 import { Tabs } from "./Tabs";
 
 export function Settings() {
@@ -19,6 +20,10 @@ export function Settings() {
         GitHub: {
           icon: "code",
           content: <GitHubSettings orgs={config.orgs} status={view.orgs} />,
+        },
+        RelayRunner: {
+          icon: "runner",
+          content: <RelayRunnerSettings />,
         },
         General: {
           icon: "settings",

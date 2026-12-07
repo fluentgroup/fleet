@@ -83,6 +83,31 @@ pub struct DiskStats {
     pub available_bytes: u64,
 }
 
+/// Resource use of a running Amp orb, keyed by the provider's container ID.
+/// CPU is a percentage of one logical core and memory is measured in bytes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct AmpOrbStats {
+    pub id: String,
+    pub cpu_percent: Option<f64>,
+    #[ts(type = "number | null")]
+    pub memory_usage_bytes: Option<u64>,
+    #[ts(type = "number | null")]
+    pub memory_limit_bytes: Option<u64>,
+}
+
+/// Outcome of the optional Apple Container stats command in a machine inspection.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum AmpOrbsReport {
+    /// A successful sample, including a confirmed empty list.
+    Available(Vec<AmpOrbStats>),
+    /// Apple Container is unavailable on the machine.
+    Unsupported,
+    /// The stats command or its output failed independently of the SSH check.
+    Error { detail: String },
+}
+
 /// A successful SSH read, timestamped by the caller when it completes.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct MachineReport {
@@ -96,6 +121,8 @@ pub struct MachineReport {
     pub uptime_secs: Option<u64>,
     pub boot_id: Option<String>,
     pub disks: Vec<DiskStats>,
+    /// Amp Orb statistics from this inspection, if the probe returned a status.
+    pub amp_orbs: Option<AmpOrbsReport>,
     pub runners: BTreeMap<String, LocalRunner>,
     /// Selected, non-secret facts; absent or unreadable settings remain unknown.
     pub diagnostics: BTreeMap<String, String>,
@@ -313,6 +340,7 @@ pub fn parse_inspection(target: &MachineTarget, output: &str) -> Result<MachineR
         uptime_secs: get("uptime").map(|v| number("uptime", v)).transpose()?,
         boot_id: get("boot_id").map(str::to_string),
         disks: disks.into_values().collect(),
+        amp_orbs: parse_amp_orbs(os, fields.get("amp_orbs").copied()),
         runners,
         diagnostics: if get("diag:complete") == Some("1") {
             fields
@@ -332,6 +360,49 @@ pub fn parse_inspection(target: &MachineTarget, output: &str) -> Result<MachineR
             Vec::new()
         },
     })
+}
+
+fn parse_amp_orbs(os: OsFamily, value: Option<&str>) -> Option<AmpOrbsReport> {
+    if os != OsFamily::Macos || value == Some("unsupported") {
+        return Some(AmpOrbsReport::Unsupported);
+    }
+    let value = value?;
+    if value == "failed" {
+        return Some(AmpOrbsReport::Error {
+            detail: "Apple Container could not read running container statistics.".into(),
+        });
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct ContainerStats {
+        id: String,
+        cpu_utilization: Option<f64>,
+        memory_usage_bytes: Option<u64>,
+        memory_limit_bytes: Option<u64>,
+    }
+
+    let Ok(stats) = serde_json::from_str::<Vec<ContainerStats>>(value) else {
+        return Some(AmpOrbsReport::Error {
+            detail: "Apple Container returned unreadable container statistics.".into(),
+        });
+    };
+    let mut orbs: Vec<_> = stats
+        .into_iter()
+        .filter(|stats| stats.id.strip_prefix("amp-").is_some_and(|suffix| !suffix.is_empty()))
+        .map(|stats| AmpOrbStats {
+            id: stats.id,
+            // Apple reports the fraction of one core, even for multicore utilisation.
+            cpu_percent: stats
+                .cpu_utilization
+                .map(|fraction| fraction * 100.0)
+                .filter(|percent| percent.is_finite() && *percent >= 0.0),
+            memory_usage_bytes: stats.memory_usage_bytes,
+            memory_limit_bytes: stats.memory_limit_bytes,
+        })
+        .collect();
+    orbs.sort_unstable_by(|first, second| first.id.cmp(&second.id));
+    Some(AmpOrbsReport::Available(orbs))
 }
 
 fn number<T: std::str::FromStr>(name: &str, value: &str) -> Result<T, RemoteError> {

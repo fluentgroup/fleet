@@ -54,6 +54,13 @@ carries its provenance only in these headers.
 fields describe observation freshness. Missing or stale data doesn't mean zero, idle, healthy
 or recovered. `source: demo` identifies fictional observations.
 
+A machine's `ampOrbs` field reports the running Apple containers with the `amp-` prefix.
+Each row includes its full ID, `cpuPercent` (100% per core), `memoryUsageBytes` and
+`memoryLimitBytes`. The `relayRunner` field describes the mapped RelayRunner machine.
+When its `kind` is `active`, `running` is the reported slot count and `jobs` contains
+the named jobs RelayRunner can currently identify. The two sources have separate
+`asOf` times. Fleet polls RelayRunner every 20 seconds and host health every minute.
+
 Machine identifiers are resolved in this order: exact `id`, inventory identity (`inv:<host>`
 or the inventory host ID), then case-insensitive display name, host or tailnet hostname.
 Runner lookup prefers the exact `key`, then a case-insensitive name; `org` can disambiguate

@@ -3,6 +3,7 @@ mod keychain;
 mod local_api;
 mod notifications;
 mod poller;
+mod relayrunner_auth;
 mod tray;
 
 use std::sync::{Arc, Once};
@@ -193,7 +194,11 @@ pub fn run() {
         )
         .setup(|app| {
             let config_path = app.path().app_config_dir()?.join("config.json");
-            let engine = Arc::new(Engine::load(config_path, Arc::new(keychain::Keychain))?);
+            let secrets: Arc<dyn fleet::engine::SecretStore> = Arc::new(keychain::Keychain);
+            let relay_auth = Arc::new(relayrunner_auth::RelayRunnerAuth::new(secrets.clone())?);
+            let engine =
+                Arc::new(Engine::load(config_path, secrets)?.with_relayrunner_token_source(relay_auth.clone()));
+            app.manage(relay_auth);
             app.manage(engine.clone());
             let api = local_api::start(engine.clone(), app.path().app_config_dir()?);
             app.manage(api);
@@ -235,6 +240,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_fleet,
             commands::get_config,
+            relayrunner_auth::relayrunner_connected,
+            relayrunner_auth::connect_relayrunner,
+            relayrunner_auth::disconnect_relayrunner,
             commands::refresh_now,
             commands::add_org,
             commands::update_org_token,
