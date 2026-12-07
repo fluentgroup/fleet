@@ -83,7 +83,8 @@ can't be collected shows as unknown. GitHub supplies activity for registered Act
 
 ### Amp orbs and RelayRunner
 
-Open a machine to see its **Amp orbs** and **RelayRunner** together. On a Mac running
+The **Overview** shows **Amp orbs** and **RelayRunner** together under each monitored
+machine. Select its name to open its machine view. On a Mac running
 Apple Container, each running `amp-*` container has its own row with CPU, memory in use
 and its configured memory limit. CPU is measured per core, so 200% means two fully used
 cores. The sample time tells you when Fleet last read the host.

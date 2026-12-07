@@ -11,7 +11,7 @@ export interface MachineWorkloadFields {
   relayRunner?: RelayRunnerView | null;
 }
 
-export function MachineWorkloads({ machine }: { machine: MachineWorkloadFields }) {
+export function MachineWorkloads({ machine, showHeading = true }: { machine: MachineWorkloadFields; showHeading?: boolean }) {
   const amp = machine.ampOrbs;
   const relay = machine.relayRunner ?? null;
   if (!amp && !relay) return null;
@@ -24,11 +24,13 @@ export function MachineWorkloads({ machine }: { machine: MachineWorkloadFields }
     ? count > 0 ? `At least ${count} running` : "Current status incomplete"
     : `${count} running`;
   return (
-    <section className="mt-5 min-w-0">
-      <div className="mb-2.5 flex items-center gap-2">
-        <h2 className="text-[14px] font-semibold text-ink">Workloads</h2>
-        <span className="text-[12px] text-ink-3 tabular">{summary}</span>
-      </div>
+    <section className={`${showHeading ? "mt-5" : ""} min-w-0`}>
+      {showHeading && (
+        <div className="mb-2.5 flex items-center gap-2">
+          <h2 className="text-[14px] font-semibold text-ink">Workloads</h2>
+          <span className="text-[12px] text-ink-3 tabular">{summary}</span>
+        </div>
+      )}
       <div className="grid grid-cols-1 items-start gap-3 min-[1120px]:grid-cols-2">
         {amp && <AmpWorkloads view={amp} />}
         {relay && <RelayWorkloads view={relay} />}
